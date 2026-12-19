@@ -19,7 +19,7 @@ d'Europe d'athlétisme.
 - [Partage sur le réseau local](#partage-sur-le-réseau-local)
 - [Compiler depuis les sources](#compiler-depuis-les-sources)
 - [Architecture](#architecture)
-- [CI/CD et mises à jour signées](#cicd-et-mises-à-jour-signées)
+- [Mises à jour](#mises-à-jour)
 - [Configuration enregistrée](#configuration-enregistrée)
 - [Limites connues](#limites-connues)
 - [État des tests](#état-des-tests)
@@ -58,31 +58,171 @@ d'Europe d'athlétisme.
 
 Pour un flux RTSP derrière un NAT ou en Wi-Fi, cocher « RTSP : forcer TCP » avant l'ajout.
 
+**RTMP** : Multiview **lit** un flux depuis un serveur RTMP (nginx-rtmp, serveur de diffusion,
+mélangeur qui en expose un). Il ne **reçoit** pas un flux poussé directement par un encodeur
+comme OBS : l'encodeur doit envoyer vers un serveur, et Multiview lit sur ce serveur.
+
+L'adresse doit être celle **du flux**, pas d'une page web : une adresse `https://…` qui ouvre
+un lecteur dans un navigateur ne fonctionne pas (la tuile l'indique).
+
+NDI® est une marque déposée de Vizrt NDI AB ([ndi.video](https://ndi.video)).
+
 ## Installation
 
-Les installeurs sont publiés dans l'onglet **Releases** du dépôt.
+Les installeurs se téléchargent dans la [dernière release](https://github.com/deliphop/multiviewer/releases/latest)
+du dépôt, section **Assets**.
 
-**GStreamer n'est pas inclus dans les installeurs** : il doit être installé sur chaque
-poste, avec les plugins base, good, bad, ugly et libav.
+**GStreamer n'est pas inclus dans les installeurs.** Il doit être installé sur chaque poste,
+avant Multiview. Sans lui, l'application ne démarre pas.
 
-| Système | Installeur | GStreamer |
+| Système | Matériel | Fichier à télécharger |
 |---|---|---|
-| macOS (Apple Silicon) | `Multiview_X.Y.Z_aarch64.dmg` | `brew install gstreamer` |
-| Windows (x64) | `Multiview_X.Y.Z_x64-setup.exe` ou `.msi` | Installeur officiel MSVC x86_64 depuis gstreamer.freedesktop.org, dossier `bin` dans le `PATH` |
-| Linux (x64) | `.AppImage` ou `.deb` | `gstreamer1.0-plugins-{base,good,bad,ugly} gstreamer1.0-libav` |
+| macOS | Mac à puce Apple (M1 ou plus récent) | `Multiview_X.Y.Z_aarch64.dmg` |
+| Windows | PC 64 bits | `Multiview_X.Y.Z_x64-setup.exe` |
+| Linux | PC 64 bits | `Multiview_X.Y.Z_amd64.AppImage` (ou `.deb`) |
 
-**NDI** : il faut en plus le plugin GStreamer `ndi` (gst-plugins-rs) et le runtime NDI
-(fourni avec NDI Tools). Vérification : `gst-inspect-1.0 ndisrc`.
+Les Mac à processeur Intel ne sont pas pris en charge pour l'instant.
 
-**Premier lancement sur macOS** : l'application n'est pas signée auprès d'Apple, macOS
-la bloque. Clic droit sur l'app > Ouvrir, ou Réglages > Confidentialité et sécurité >
-« Ouvrir quand même ».
+### macOS
 
-Si l'application ne démarre pas, la lancer depuis un terminal pour voir l'erreur :
+1. **Installer Homebrew**, s'il n'est pas déjà présent (vérification : `brew --version` dans
+   le Terminal). Sinon, coller dans le Terminal la commande donnée sur [brew.sh](https://brew.sh).
+
+2. **Installer GStreamer** :
+
+   ```sh
+   brew install gstreamer
+   ```
+
+3. **Vérifier** que GStreamer sait lire les flux réseau :
+
+   ```sh
+   for e in rtspsrc rtmp2src srtsrc hlsdemux ndisrc; do
+     gst-inspect-1.0 --exists $e 2>/dev/null && echo "OK      $e" || echo "ABSENT  $e"
+   done
+   ```
+
+   Des avertissements sur `gi.repository.Gst` ou sur des classes GTK en double peuvent
+   s'afficher au premier lancement : ils sont sans conséquence.
+
+4. **Installer Multiview** : ouvrir le `.dmg` téléchargé et glisser **Multiview** dans le
+   dossier **Applications**.
+
+5. **Premier lancement** : l'application n'est pas signée auprès d'Apple, macOS la bloque.
+   Ouvrir **Réglages Système > Confidentialité et sécurité**, descendre jusqu'au message
+   concernant Multiview et cliquer **Ouvrir quand même**. Sur les versions plus anciennes de
+   macOS, un clic droit sur l'application > **Ouvrir** suffit. Cette étape n'est demandée
+   qu'une fois.
+
+6. **Autorisations réseau** : accepter l'accès au **réseau local** (nécessaire pour les flux
+   RTSP, SRT ou NDI de la régie) et, au premier partage réseau, les **connexions entrantes**.
+   Si un accès a été refusé : Réglages Système > Confidentialité et sécurité > Réseau local.
+
+### Windows
+
+1. **Installer GStreamer** : télécharger l'installeur **MSVC x86_64** sur
+   [gstreamer.freedesktop.org/download](https://gstreamer.freedesktop.org/download/), le
+   lancer et choisir l'installation **complète**.
+
+2. **Vérifier** dans PowerShell :
+
+   ```powershell
+   gst-inspect-1.0 --version
+   ```
+
+   Si la commande est introuvable, ajouter le dossier `bin` de l'installation de GStreamer
+   au `Path` : **Paramètres > Système > Informations système > Paramètres avancés du système
+   > Variables d'environnement**, sélectionner **Path**, **Modifier**, **Nouveau**, coller le
+   chemin du dossier `bin`, valider, puis ouvrir une nouvelle fenêtre PowerShell.
+
+3. **Installer Multiview** : lancer `Multiview_X.Y.Z_x64-setup.exe`. Windows SmartScreen
+   affiche un avertissement, l'installeur n'étant pas signé : **Informations
+   complémentaires > Exécuter quand même**.
+
+4. **Pare-feu** : au premier partage réseau, autoriser Multiview sur les réseaux **privés**.
+
+> L'application n'a pas encore été essayée sur un vrai poste Windows : signaler tout problème.
+
+### Linux (Debian, Ubuntu)
+
+1. **Installer GStreamer** :
+
+   ```sh
+   sudo apt install gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+     gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav
+   ```
+
+2. **Installer Multiview**, au choix :
+
+   - **AppImage** (recommandé, se met à jour toute seule) :
+
+     ```sh
+     chmod +x Multiview_X.Y.Z_amd64.AppImage
+     ./Multiview_X.Y.Z_amd64.AppImage
+     ```
+
+     Si elle refuse de démarrer en parlant de FUSE : `sudo apt install libfuse2`
+     (Ubuntu 22.04) ou `sudo apt install libfuse2t64` (Ubuntu 24.04 et plus récent).
+
+   - **Paquet .deb** (pas de mise à jour automatique) :
+
+     ```sh
+     sudo apt install ./Multiview_X.Y.Z_amd64.deb
+     ```
+
+Sur une autre distribution, installer les paquets équivalents de GStreamer (plugins base,
+good, bad, ugly et libav), puis utiliser l'AppImage.
+
+### NDI (facultatif, tous systèmes)
+
+Les flux NDI demandent deux éléments en plus de GStreamer :
+
+- le **plugin GStreamer `ndi`** (gst-plugins-rs) : déjà inclus dans le GStreamer de Homebrew
+  (vérification : `gst-inspect-1.0 ndisrc`) ;
+- la **bibliothèque NDI** (`libndi`), fournie par le **NDI SDK** ou le **runtime NDI**, à
+  télécharger sur [ndi.video](https://ndi.video). Les applications comme NDI Video Monitor
+  embarquent leur propre exemplaire, que Multiview ne peut pas utiliser.
+
+Multiview cherche la bibliothèque NDI, dans cet ordre :
+
+1. le dossier indiqué par la variable `NDI_RUNTIME_DIR_V6` (ou `NDI_RUNTIME_DIR_V5`) ;
+2. un dossier `ndi` à côté de l'application ;
+3. macOS : `/Library/NDI SDK for Apple/lib/macOS`, puis `/usr/local/lib` ;
+   Windows : le dossier du runtime NDI 6 (l'installeur du runtime renseigne aussi la variable) ;
+   Linux : les dossiers standard des bibliothèques (`/usr/lib`, `/usr/local/lib`).
+
+Si elle manque, le menu affiche « NDI® indisponible : bibliothèque NDI introuvable ». Après
+l'avoir installée, **relancer Multiview** : la recherche de sources démarre au lancement.
+
+Sur macOS, accepter aussi l'accès au **réseau local** : la découverte des sources NDI en dépend.
+
+### Vérifier l'installation
+
+Lancer Multiview : le menu s'ouvre automatiquement. Coller l'adresse d'une vidéo YouTube,
+cliquer **Ajouter** : la tuile doit apparaître et la vidéo démarrer. Cliquer sur le bandeau
+de la tuile active le son.
+
+### Si l'application ne démarre pas
+
+Le plus souvent, GStreamer est absent ou introuvable. Lancer l'application depuis un terminal
+pour lire le message d'erreur :
 
 ```sh
 /Applications/Multiview.app/Contents/MacOS/multiview      # macOS
+./Multiview_X.Y.Z_amd64.AppImage                          # Linux
 ```
+
+Sous Windows, vérifier que `gst-inspect-1.0 --version` répond dans une nouvelle fenêtre
+PowerShell.
+
+### Désinstaller
+
+- **macOS** : glisser Multiview depuis Applications vers la Corbeille.
+- **Windows** : Paramètres > Applications > Multiview > Désinstaller.
+- **Linux** : supprimer l'AppImage, ou `sudo apt remove multiview` pour le paquet .deb.
+
+La configuration enregistrée reste en place (voir [Configuration enregistrée](#configuration-enregistrée)) ;
+la supprimer à la main pour repartir de zéro.
 
 ## Utilisation
 
@@ -163,8 +303,8 @@ core/                  moteur Rust
   ui/index.html        l'interface, embarquée dans le binaire
   tests/smoke.rs       test de bout en bout : le moteur décode une vraie vidéo
 app/                   fenêtre de bureau Tauri 2 + vérification des mises à jour
-scripts/               mise en place des clés de signature, publication d'une version
-.github/               CI, livraison, installation des dépendances
+scripts/               mise en place des clés de signature, publication d'une version (voir RELEASE.md)
+.github/               CI, livraison, installation des dépendances (voir RELEASE.md)
 ```
 
 Principes :
@@ -182,53 +322,16 @@ Principes :
 - **Le serveur local refuse** les requêtes venues d'une autre page web (en-tête `Origin`) ou
   d'un nom de domaine pointant vers 127.0.0.1 (en-tête `Host`).
 
-## CI/CD et mises à jour signées
+## Mises à jour
 
-### Workflows
+Au lancement, l'application vérifie si une version plus récente a été publiée. Si c'est le
+cas, elle propose de l'installer (jamais sans accord, pour ne pas couper les flux), vérifie
+que la mise à jour est bien signée par le mainteneur, puis redémarre.
 
-| Fichier | Déclencheur | Rôle |
-|---|---|---|
-| `.github/workflows/ci.yml` | Push sur `main`, pull request | Format, Clippy sans avertissement, tests, sur Linux, macOS et Windows |
-| `.github/workflows/release.yml` | Tag `vX.Y.Z` (ou lancement manuel) | Installeurs, signatures `.sig` et `latest.json`, attachés à un brouillon de release |
-| `.github/actions/deps/action.yml` | Utilisé par les deux | Installe GStreamer selon le système ; la clé du cache suit l'installation de GStreamer |
+Sous Linux, seule l'AppImage se met à jour toute seule ; le `.deb` se réinstalle à la main.
 
-### Mise en place (une seule fois)
-
-```sh
-scripts/init-updater.sh PROPRIETAIRE/DEPOT
-git add app/tauri.conf.json && git commit -m "Clé publique des mises à jour" && git push
-```
-
-Le script crée la paire de clés dans `~/.tauri/multiview.key`, inscrit la clé publique et
-l'adresse des mises à jour dans `app/tauri.conf.json`, et dépose la clé privée dans le secret
-GitHub `TAURI_SIGNING_PRIVATE_KEY` (ou indique comment le faire à la main).
-
-> **La clé privée ne doit jamais entrer dans le dépôt** (le `.gitignore` exclut `*.key`) et
-> doit être sauvegardée hors de la machine. Sans elle, les postes déjà installés ne peuvent
-> plus être mis à jour ; si elle fuit, n'importe qui peut signer une mise à jour.
-
-### Publier une version
-
-```sh
-scripts/release.sh 0.2.0
-```
-
-Le script met le même numéro dans `app/tauri.conf.json`, `app/Cargo.toml`, `core/Cargo.toml`
-et `Cargo.lock`, crée le commit et le tag `v0.2.0`, et pousse. Le tag déclenche le workflow
-Release. Quand il a fini, **publier le brouillon** dans l'onglet Releases : tant qu'il reste
-en brouillon, aucun poste ne voit la mise à jour.
-
-Le workflow s'arrête dès le début si le tag ne correspond pas à la version, si le secret
-manque, ou si `app/tauri.conf.json` contient encore les valeurs d'exemple.
-
-### Côté postes installés
-
-Au lancement, l'application lit `latest.json` de la dernière release publiée. Si une version
-plus récente existe, elle demande avant d'installer (jamais sans accord, pour ne pas couper
-les flux), vérifie la signature, puis redémarre.
-
-Conditions : les releases doivent être **publiques** ; sous Linux, seule l'AppImage se met à
-jour toute seule.
+La publication des versions, les workflows GitHub Actions et la gestion de la clé de
+signature sont décrits dans [RELEASE.md](RELEASE.md).
 
 ## Configuration enregistrée
 
@@ -262,8 +365,9 @@ Dans le dossier de configuration de l'utilisateur, sous `multiview/` :
 
 | Vérifié | Non vérifié |
 |---|---|
-| RTSP (TCP), SRT, HLS, fichiers, reconnexion automatique | NDI avec une vraie source |
-| Vumètres, grille, ajout/retrait sans rechargement | RTMP |
+| RTSP (TCP), SRT, HLS, RTMP, fichiers, reconnexion automatique | NDI sur macOS et Windows |
+| NDI sous Linux : 5 sources de test (dont une avec son), découverte, affichage, vumètre | NDI avec du matériel de régie réel |
+| Vumètres, grille, ajout/retrait sans rechargement | |
 | Partage réseau : code d'accès, lecture seule, synchronisation, arrêt | Sortie son réelle sur une carte son |
 | Compilation et tuiles YouTube sur macOS (M4 Pro) | Vimeo |
 | CI sur Linux, macOS et Windows | Fonctionnement réel sous Windows |

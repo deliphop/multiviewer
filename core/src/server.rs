@@ -207,7 +207,11 @@ async fn restart(State(app): State<App>, Path(id): Path<String>) -> StatusCode {
 }
 
 async fn ndi(State(app): State<App>) -> impl IntoResponse {
-    Json(json!({ "available": app.engine.ndi_available(), "sources": app.engine.ndi_sources() }))
+    Json(json!({
+        "available": app.engine.ndi_available(),
+        "error": app.engine.ndi_error(),
+        "sources": app.engine.ndi_sources(),
+    }))
 }
 
 async fn get_share(State(app): State<App>) -> impl IntoResponse {

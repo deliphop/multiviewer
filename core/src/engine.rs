@@ -92,6 +92,8 @@ struct Inner {
     events: broadcast::Sender<Event>,
     generation: AtomicU64,
     ndi_monitor: Option<gst::DeviceMonitor>,
+    /// Pourquoi la recherche de sources NDI ne fonctionne pas (`None` : elle fonctionne).
+    ndi_error: Option<String>,
 }
 
 #[derive(Clone)]
@@ -103,13 +105,18 @@ impl Engine {
     /// `gst::init()` doit avoir été appelé.
     pub fn new() -> Self {
         let (events, _) = broadcast::channel(1024);
-        // Découverte NDI : seulement si le plugin est installé.
-        let ndi_monitor = gst::ElementFactory::find("ndisrc").map(|_| {
+        // Découverte NDI : le plugin GStreamer doit être installé, et il doit trouver la
+        // bibliothèque NDI (libndi), faute de quoi la recherche ne peut pas démarrer.
+        let (ndi_monitor, ndi_error) = if gst::ElementFactory::find("ndisrc").is_none() {
+            (None, Some("plugin GStreamer NDI absent".to_string()))
+        } else {
             let m = gst::DeviceMonitor::new();
             m.add_filter(Some("Source/Network"), None);
-            let _ = m.start();
-            m
-        });
+            match m.start() {
+                Ok(()) => (Some(m), None),
+                Err(_) => (None, Some("bibliothèque NDI introuvable".to_string())),
+            }
+        };
         Self {
             inner: Arc::new(Inner {
                 streams: Mutex::new(HashMap::new()),
@@ -117,6 +124,7 @@ impl Engine {
                 events,
                 generation: AtomicU64::new(0),
                 ndi_monitor,
+                ndi_error,
             }),
         }
     }
@@ -152,6 +160,10 @@ impl Engine {
 
     pub fn ndi_available(&self) -> bool {
         self.inner.ndi_monitor.is_some()
+    }
+
+    pub fn ndi_error(&self) -> Option<String> {
+        self.inner.ndi_error.clone()
     }
 
     pub fn ndi_sources(&self) -> Vec<String> {
@@ -329,6 +341,11 @@ fn play(pipeline: &gst::Pipeline, shared: &Shared) -> Option<String> {
 /// (ex. « Service Unavailable (503) »), qui n'apparaît que dans les informations de débogage.
 fn describe(err: &gst::message::Error) -> String {
     let message = err.error().to_string();
+    if err.debug().is_some_and(|d| d.contains("text/html")) {
+        return "cette adresse renvoie une page web, pas un flux vidéo : utiliser l'adresse du flux lui-même \
+                (rtmp://, rtsp://, srt://, .m3u8…)"
+            .into();
+    }
     match err.debug().as_ref().and_then(|d| d.lines().last().map(str::trim).map(String::from)) {
         Some(detail) if !detail.is_empty() && !detail.contains("gst_") && detail.len() < 120 => format!("{message} — {detail}"),
         _ => message,
@@ -384,7 +401,7 @@ fn build(spec: &StreamSpec, height: u32, shared: &Arc<Shared>) -> anyhow::Result
         } else if (media.starts_with("audio/") || name.starts_with("audio")) && !has_audio.swap(true, Ordering::SeqCst) {
             attach_audio(&pipeline, pad, ndi, &shared)
         } else {
-            attach(&pipeline, pad, "fakesink sync=false").map(|_| ())
+            attach(&pipeline, pad, "fakesink sync=false async=false").map(|_| ())
         };
         if let Err(e) = result {
             gst::element_error!(pipeline, gst::CoreError::Failed, ["{e:#}"]);
@@ -395,6 +412,10 @@ fn build(spec: &StreamSpec, height: u32, shared: &Arc<Shared>) -> anyhow::Result
 }
 
 /// Ajoute une branche décrite en syntaxe gst-launch et la relie à `pad`.
+///
+/// Les branches arrivent quand le pipeline tourne déjà : une source en direct qui démarre tout
+/// de suite (NDI) l'a déjà mis en lecture. Leurs sorties ont donc `async=false`, sans quoi elles
+/// attendraient indéfiniment une mise en route qui a déjà eu lieu.
 fn attach(pipeline: &gst::Pipeline, pad: &gst::Pad, description: &str) -> anyhow::Result<gst::Bin> {
     let bin = gst::parse::bin_from_description(description, true)?;
     pipeline.add(&bin)?;
@@ -406,13 +427,13 @@ fn attach(pipeline: &gst::Pipeline, pad: &gst::Pad, description: &str) -> anyhow
 
 fn attach_video(pipeline: &gst::Pipeline, pad: &gst::Pad, height: u32, ndi: bool, shared: &Arc<Shared>) -> anyhow::Result<()> {
     let width = (height * 16 / 9) & !1;
-    // NDI|HX arrive compressé : decodebin le décode, et laisse passer le NDI classique (déjà brut).
-    let head = if ndi { "decodebin ! " } else { "" };
+    // Le SDK NDI livre des images déjà décodées (NDI|HX compris) : aucun décodeur à ajouter.
+    let _ = ndi;
     let description = format!(
-        "{head}queue ! deinterlace ! videoconvert ! videoscale add-borders=true ! \
+        "queue ! deinterlace ! videoconvert ! videoscale add-borders=true ! \
          videorate drop-only=true max-rate=25 ! \
          video/x-raw,width={width},height={height},pixel-aspect-ratio=1/1 ! \
-         jpegenc quality=75 ! appsink name=sink sync=true max-buffers=2 drop=true"
+         jpegenc quality=75 ! appsink name=sink sync=true async=false max-buffers=2 drop=true"
     );
     let bin = attach(pipeline, pad, &description)?;
     let sink = bin
@@ -436,16 +457,15 @@ fn attach_video(pipeline: &gst::Pipeline, pad: &gst::Pad, height: u32, ndi: bool
 }
 
 fn attach_audio(pipeline: &gst::Pipeline, pad: &gst::Pad, ndi: bool, shared: &Arc<Shared>) -> anyhow::Result<()> {
-    let head = if ndi { "decodebin ! " } else { "" };
+    let _ = ndi;
     // MULTIVIEW_NO_AUDIO=1 : machine sans sortie son (serveur, tests).
     let out = if std::env::var_os("MULTIVIEW_NO_AUDIO").is_some() {
-        "fakesink sync=true"
+        "fakesink sync=true async=false"
     } else {
-        "autoaudiosink"
+        "autoaudiosink async-handling=true"
     };
     let muted = shared.muted.load(Ordering::Relaxed);
-    let description =
-        format!("{head}queue ! audioconvert ! audioresample ! level interval=100000000 ! volume name=vol mute={muted} ! {out}");
+    let description = format!("queue ! audioconvert ! audioresample ! level interval=100000000 ! volume name=vol mute={muted} ! {out}");
     let bin = attach(pipeline, pad, &description)?;
     *shared.volume.lock().unwrap() = bin.by_name("vol");
     Ok(())

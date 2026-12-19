@@ -110,6 +110,7 @@
     <div class="controls edit">
     <input id="url-input" type="text" placeholder="URL : YouTube, Vimeo, rtsp://, rtmp://, srt://, .m3u8…">
     <select id="ndi-select"><option value="">Sources NDI…</option></select>
+    <div class="hint" id="ndi-hint"></div>
     <input id="label-input" type="text" placeholder="Nom de la chaîne">
     <label class="check"><input id="tcp-input" type="checkbox"> RTSP : forcer TCP</label>
     <button class="primary" id="add-btn">Ajouter</button>
@@ -481,10 +482,20 @@ async function refreshNdi(){
   const r = await api('GET', '/api/ndi');
   const sel = $('ndi-select');
   if(!r) return;
-  sel.replaceChildren(new Option(!r.available ? 'NDI indisponible (plugin absent)' : r.sources.length ? 'Sources NDI détectées…' : 'Aucune source NDI détectée', ''));
+  const keep = sel.value;
+  const title = r.error ? 'NDI® indisponible : ' + r.error : r.sources.length ? 'Sources NDI® détectées…' : 'Recherche de sources NDI®…';
+  sel.replaceChildren(new Option(title, ''));
   r.sources.forEach(n => sel.add(new Option(n, n)));
+  sel.value = r.sources.includes(keep) ? keep : '';
   sel.disabled = !r.available;
+  $('ndi-hint').textContent = (r.error === 'bibliothèque NDI introuvable'
+    ? 'Installer le NDI SDK ou le runtime NDI (ndi.video), puis relancer Multiview. '
+    : r.error ? 'Le plugin NDI de GStreamer (gst-plugins-rs) doit être installé. ' : '')
+    + 'NDI® est une marque déposée de Vizrt NDI AB — ndi.video';
 }
+
+// La découverte NDI prend quelques secondes : la liste se met à jour tant que le menu est ouvert.
+setInterval(() => { if(document.body.classList.contains('menu-open') && !viewer) refreshNdi(); }, 3000);
 
 /* ---------- import / export ---------- */
 
