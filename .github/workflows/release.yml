@@ -1,0 +1,82 @@
+# Livraison : pousser un tag « v1.2.3 » (voir scripts/release.sh) construit les installeurs,
+# les signe pour la mise à jour automatique (fichiers .sig + latest.json) et les attache à un
+# brouillon de release. Les postes installés ne voient la mise à jour qu'une fois le
+# brouillon publié à la main.
+#
+# Secret requis : TAURI_SIGNING_PRIVATE_KEY (voir scripts/init-updater.sh).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  bundle:
+    name: Installeur ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, experimental: false }   # glibc ancienne : paquets plus compatibles
+          - { os: macos-latest, experimental: false }   # Apple Silicon
+          - { os: windows-latest, experimental: true }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Contrôles avant de construire
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' app/tauri.conf.json | head -1)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version $version de app/tauri.conf.json (utiliser scripts/release.sh)"
+            exit 1
+          fi
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY absent : lancer scripts/init-updater.sh"
+            exit 1
+          fi
+          if grep -q 'A_REMPLACER\|PROPRIETAIRE/DEPOT' app/tauri.conf.json; then
+            echo "::error::app/tauri.conf.json contient encore les valeurs d'exemple : lancer scripts/init-updater.sh"
+            exit 1
+          fi
+
+      - uses: ./.github/actions/deps
+        id: deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ steps.deps.outputs.cache-key }}
+
+      - name: Tests
+        run: cargo test --workspace --locked
+        env:
+          MULTIVIEW_NO_AUDIO: "1"
+
+      - name: Outil de bundle Tauri
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          tauriScript: cargo tauri
+          tagName: v__VERSION__
+          releaseName: Multiview v__VERSION__
+          releaseBody: Installeurs et mises à jour signées. GStreamer doit être installé sur le poste.
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true

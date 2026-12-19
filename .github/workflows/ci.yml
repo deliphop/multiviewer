@@ -1,0 +1,51 @@
+# Intégration continue : à chaque push et pull request, vérifie le format, les
+# avertissements, la compilation et les tests (dont un test du moteur sur une vraie vidéo).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    # Windows n'a jamais été validé : son échec ne bloque pas.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, experimental: false }
+          - { os: macos-latest, experimental: false }
+          - { os: windows-latest, experimental: true }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deps
+        id: deps
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ steps.deps.outputs.cache-key }}
+
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+
+      - name: Clippy (avertissements = erreurs)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --locked
+        env:
+          MULTIVIEW_NO_AUDIO: "1"

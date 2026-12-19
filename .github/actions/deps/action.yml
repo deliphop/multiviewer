@@ -1,0 +1,58 @@
+name: Dépendances système
+description: Installe GStreamer (et WebKitGTK sous Linux) pour compiler Multiview
+outputs:
+  cache-key:
+    description: Empreinte de l'installation de GStreamer, à inclure dans la clé du cache Rust
+    value: ${{ steps.fingerprint.outputs.key }}
+runs:
+  using: composite
+  steps:
+    - name: Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+          gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+          gstreamer1.0-plugins-ugly gstreamer1.0-libav \
+          libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev \
+          build-essential pkg-config patchelf file xdg-utils
+
+    - name: macOS
+      if: runner.os == 'macOS'
+      shell: bash
+      run: brew install gstreamer pkgconf
+
+    # L'installeur officiel : le paquet Chocolatey pointe vers des fichiers qui n'existent plus.
+    - name: Windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $ProgressPreference = 'SilentlyContinue'
+        $version = '1.28.9'
+        $url = "https://gstreamer.freedesktop.org/data/pkg/windows/$version/msvc/gstreamer-1.0-msvc-x86_64-$version.exe"
+        $exe = Join-Path $env:RUNNER_TEMP 'gstreamer.exe'
+        Invoke-WebRequest $url -OutFile $exe
+        $dir = 'C:\gstreamer'
+        $p = Start-Process $exe -Wait -PassThru -ArgumentList '/VERYSILENT', '/NORESTART', '/ALLUSERS', '/TYPE=devel', "/DIR=$dir"
+        if ($p.ExitCode -ne 0) { throw "Installeur GStreamer : code $($p.ExitCode)" }
+        $pc = Get-ChildItem $dir -Recurse -Filter 'gstreamer-1.0.pc' | Select-Object -First 1
+        if (-not $pc) { throw "gstreamer-1.0.pc introuvable sous $dir" }
+        $root = $pc.Directory.Parent.Parent.FullName
+        "PKG_CONFIG_PATH=$root\lib\pkgconfig" >> $env:GITHUB_ENV
+        "$root\bin" >> $env:GITHUB_PATH
+        choco install -y --no-progress pkgconfiglite
+
+    # Les chemins de GStreamer sont figés dans les artefacts de compilation mis en cache.
+    # Quand l'installation change (nouvelle révision Homebrew, par exemple), un cache ancien
+    # pointe vers un dossier disparu et l'édition de liens échoue : la clé du cache suit donc
+    # ces chemins. Échoue tout de suite si GStreamer n'est pas utilisable.
+    - name: Vérification et empreinte de GStreamer
+      id: fingerprint
+      shell: bash
+      run: |
+        version="$(pkg-config --modversion gstreamer-app-1.0)"
+        libs="$(pkg-config --libs gstreamer-app-1.0)"
+        echo "GStreamer $version : $libs"
+        echo "key=gst-$version-$(printf '%s' "$libs" | cksum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

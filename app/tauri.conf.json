@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Multiview",
+  "version": "0.1.0",
+  "identifier": "fr.multiview.monitor",
+  "build": {
+    "frontendDist": "./dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "createUpdaterArtifacts": true,
+    "macOS": {
+      "signingIdentity": "-"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY1NDM2OEJDODVBMUNDQTMKUldTanpLR0Z2R2hEOWRkbWN1ZG9iR3lFM2EyMzY5dEFtMHZMUHkxVE9xUHBwYXIzMGIwR0hBbEMK",
+      "endpoints": [
+        "https://github.com/deliphop/multiviewer/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

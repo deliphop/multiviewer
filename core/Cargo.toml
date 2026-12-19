@@ -1,0 +1,20 @@
+[package]
+name = "multiview-core"
+version = "0.1.0"
+edition = "2021"
+description = "Moteur multiview : GStreamer + serveur local"
+
+[[bin]]
+name = "multiview-server"
+path = "src/bin/server.rs"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["ws"] }
+bytes = "1"
+dirs = "6"
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }

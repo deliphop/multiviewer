@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multiview</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#0b0d0f; --panel:#14171a; --panel-2:#1c2024; --line:#2a2f34;
+    --text:#e8eaec; --muted:#8a9199; --live:#e0342e; --amber:#f5a623; --ok:#3ecf6e;
+    --mono:'SF Mono','Consolas','Menlo',monospace;
+    --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);overflow:hidden;}
+
+  #stage{position:fixed;inset:0;}
+  .tile{position:absolute;background:#000;border:2px solid var(--line);border-radius:2px;overflow:hidden;
+        transition:left .18s,top .18s,width .18s,height .18s;}
+  .tile.on-air{border-color:var(--live);}
+  .tile iframe,.tile canvas{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;}
+  .tile canvas{cursor:pointer;object-fit:contain;}
+
+  .bar{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;align-items:center;gap:8px;
+       padding:4px 6px 10px 8px;background:linear-gradient(to bottom,rgba(0,0,0,.8),transparent);
+       font-family:var(--mono);font-size:12px;color:#fff;cursor:pointer;user-select:none;}
+  .tally{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0;}
+  .tile.on-air .tally{background:var(--live);box-shadow:0 0 5px var(--live);}
+  .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:4ch;outline:none;}
+  .name[contenteditable="true"]{background:var(--panel-2);padding:0 4px;border-radius:2px;cursor:text;text-overflow:clip;}
+  .badge{font-size:10px;padding:1px 5px;border-radius:2px;white-space:nowrap;display:none;}
+  .tile[data-state="connecting"] .badge{display:inline;background:var(--amber);color:#1a1300;}
+  .tile[data-state="error"] .badge{display:inline;background:var(--live);color:#fff;}
+  .meter{display:none;flex-direction:column;gap:2px;flex:0 10 54px;min-width:14px;}
+  .tile.has-audio .meter{display:flex;}
+  .meter i{display:block;height:3px;background:#30363c;border-radius:1px;overflow:hidden;}
+  .meter b{display:block;height:100%;width:0;background:linear-gradient(to right,var(--ok) 0 70%,var(--amber) 70% 90%,var(--live) 90%);
+           background-size:54px 100%;}
+  .spacer{flex:1;}
+  .acts{display:flex;gap:4px;opacity:0;transition:opacity .15s;flex-shrink:0;}
+  .tile:not(:hover) .acts{display:none;}
+  .tile:hover .acts{opacity:1;}
+  .acts button{padding:2px 7px;font-size:11px;background:rgba(20,23,26,.9);}
+  .error-msg{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:4px 8px;font:11px var(--mono);color:#ffb3b0;
+             background:rgba(0,0,0,.7);display:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .tile[data-state="error"] .error-msg{display:block;}
+
+  #empty{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;
+         color:var(--muted);font:13px/1.7 var(--mono);padding:20px;}
+
+  header{display:flex;flex-direction:column;gap:14px;padding:22px;border:1px solid var(--line);border-radius:16px;
+         background:rgba(20,23,26,.97);position:fixed;top:70px;left:50%;width:min(92vw,440px);
+         max-height:calc(100vh - 90px);overflow-y:auto;z-index:25;transform:translateX(-50%) translateY(-16px);
+         opacity:0;pointer-events:none;transition:transform .3s cubic-bezier(.4,0,.2,1),opacity .25s;
+         box-shadow:0 24px 60px rgba(0,0,0,.6);}
+  body.menu-open header{transform:translateX(-50%) translateY(0);opacity:1;pointer-events:auto;}
+  .brand{display:flex;align-items:center;justify-content:center;gap:10px;font:13px var(--mono);letter-spacing:.5px;
+         color:var(--muted);text-transform:uppercase;}
+  .brand .dot{width:8px;height:8px;border-radius:50%;background:var(--live);box-shadow:0 0 6px var(--live);}
+  .controls{display:flex;flex-direction:column;gap:8px;}
+  .row{display:flex;gap:8px;}
+  .row > *{flex:1;min-width:0;}
+  .sep{height:1px;background:var(--line);margin:4px 0;}
+  input[type=text],select,textarea{background:var(--panel-2);border:1px solid var(--line);color:var(--text);padding:8px 10px;
+         border-radius:4px;font:13px var(--sans);width:100%;}
+  textarea{font:11px var(--mono);height:120px;resize:vertical;}
+  input::placeholder{color:var(--muted);}
+  input:focus,select:focus,textarea:focus{outline:1px solid var(--amber);border-color:var(--amber);}
+  button{background:var(--panel-2);border:1px solid var(--line);color:var(--text);padding:8px 14px;border-radius:4px;
+         font:13px var(--sans);cursor:pointer;}
+  button:hover{border-color:var(--amber);color:var(--amber);}
+  button.primary{background:var(--amber);color:#1a1300;border-color:var(--amber);font-weight:600;}
+  button.primary:hover{filter:brightness(1.1);color:#1a1300;}
+  label.check{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);}
+  .hint{font:11px/1.6 var(--mono);color:var(--muted);}
+  .hint b{color:var(--text);font-weight:400;}
+  #config-box,#share-box{display:none;flex-direction:column;gap:8px;}
+  body.viewer .edit{display:none !important;}
+  .viewer-note{display:none;} body.viewer .viewer-note{display:block;}
+
+  #menu-toggle{position:fixed;top:10px;left:50%;margin-left:-21px;z-index:30;width:42px;height:42px;background:rgba(20,23,26,.85);
+         border:1px solid var(--line);border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0;
+         opacity:.35;transition:opacity .2s,border-color .2s;}
+  #menu-toggle:hover,body.menu-open #menu-toggle,body.is-empty #menu-toggle{opacity:1;border-color:var(--amber);}
+  #menu-toggle .b{position:absolute;width:18px;height:2px;background:var(--text);border-radius:2px;
+         transition:transform .3s,opacity .2s,top .3s;}
+  #menu-toggle .b:nth-child(1){top:15px;} #menu-toggle .b:nth-child(2){top:20px;} #menu-toggle .b:nth-child(3){top:25px;}
+  body.menu-open #menu-toggle .b{background:var(--amber);}
+  body.menu-open #menu-toggle .b:nth-child(1){top:20px;transform:rotate(45deg);}
+  body.menu-open #menu-toggle .b:nth-child(2){opacity:0;}
+  body.menu-open #menu-toggle .b:nth-child(3){top:20px;transform:rotate(-45deg);}
+
+  #toast{display:none;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--panel-2);
+         border:1px solid var(--amber);color:var(--amber);padding:8px 16px;border-radius:4px;font:12px var(--mono);z-index:40;}
+</style>
+</head>
+<body>
+
+<div id="stage"></div>
+<div id="empty">Aucun flux.<br>Ouvre le menu (bouton en haut au centre) pour en ajouter.</div>
+
+<button id="menu-toggle" aria-label="Menu"><span class="b"></span><span class="b"></span><span class="b"></span></button>
+
+<header>
+  <div class="brand"><span class="dot"></span> Multiview monitor</div>
+  <div class="controls">
+    <div class="hint viewer-note">Poste spectateur : affichage seul. Le son des flux réseau (RTSP, NDI…) reste sur le poste principal.</div>
+    <div class="controls edit">
+    <input id="url-input" type="text" placeholder="URL : YouTube, Vimeo, rtsp://, rtmp://, srt://, .m3u8…">
+    <select id="ndi-select"><option value="">Sources NDI…</option></select>
+    <input id="label-input" type="text" placeholder="Nom de la chaîne">
+    <label class="check"><input id="tcp-input" type="checkbox"> RTSP : forcer TCP</label>
+    <button class="primary" id="add-btn">Ajouter</button>
+    <div class="sep"></div>
+    </div>
+    <div class="row">
+      <select id="layout-select" title="Disposition">
+        <option value="auto">Grille</option>
+        <option value="focus">Un grand + vignettes</option>
+      </select>
+      <select id="preview-select" class="edit" title="Qualité des aperçus (flux natifs)">
+        <option value="360">Aperçus 360p</option>
+        <option value="540">Aperçus 540p</option>
+        <option value="720">Aperçus 720p</option>
+      </select>
+    </div>
+    <div class="row">
+      <button id="mute-all-btn">Couper le son</button>
+      <button id="fullscreen-btn">Plein écran</button>
+    </div>
+    <div class="row edit">
+      <button id="config-btn">Importer / exporter</button>
+      <button id="clear-btn">Tout retirer</button>
+    </div>
+    <button id="share-btn" class="edit">Partager sur le réseau local</button>
+    <div id="share-box" class="edit">
+      <input id="share-url" type="text" readonly>
+      <button id="share-copy">Copier le lien</button>
+      <div class="hint">À ouvrir dans un navigateur sur un autre poste du même réseau. Lecture seule ; le lien contient le code d'accès.</div>
+    </div>
+    <div id="config-box" class="edit">
+      <textarea id="config-text" spellcheck="false"></textarea>
+      <div class="row">
+        <button id="config-copy">Copier</button>
+        <button id="config-apply">Appliquer</button>
+      </div>
+      <div class="hint">Colle ici une config, ou un ancien lien « #c=… » de la page HTML, puis « Appliquer ».</div>
+    </div>
+  </div>
+  <div class="hint">
+    <b>Son</b> : clic sur le bandeau d'une tuile (ou sur l'image d'un flux natif), touches <b>1–9</b>, <b>M</b> coupe tout.<br>
+    <b>Agrandir</b> : double-clic sur le bandeau, <b>Échap</b> pour revenir. <b>F</b> : plein écran.<br>
+    <span class="edit"><b>Renommer</b> : bouton ✎. La config est enregistrée automatiquement.</span>
+  </div>
+</header>
+
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+const MAX = 16, GAP = 4;
+const isNative = s => s.kind === 'uri' || s.kind === 'ndi';
+
+let cfg = { layout: 'auto', preview: 360, streams: [] };
+let active = null;            // id du flux audible
+let focus = null;             // id du flux agrandi
+let viewer = false;           // poste spectateur (réseau local) : lecture seule
+let rev = 0, pending = 0;     // version de la config côté serveur, enregistrements en cours
+const tiles = new Map();      // id -> { el, media, canvas, ctx, busy, meter, spec }
+
+/* ---------- serveur ---------- */
+
+async function api(method, path, body){
+  try{
+    const r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    if(!r.ok) throw new Error(await r.text() || r.status);
+    return r.status === 204 ? null : await r.json();
+  } catch(e){
+    toast('Erreur : ' + e.message);
+    return null;
+  }
+}
+
+async function save(){
+  if(viewer) return;
+  pending++;
+  const r = await api('PUT', '/api/config', cfg);
+  pending--;
+  if(r) rev = Math.max(rev, r.rev);
+}
+
+/** Recharge la config depuis le serveur (au démarrage, et quand un autre poste l'a modifiée). */
+async function loadState(){
+  const s = await api('GET', '/api/state');
+  if(!s) return false;
+  viewer = s.viewer; rev = s.rev;
+  document.body.classList.toggle('viewer', viewer);
+  const localLayout = viewer && cfg.streams.length ? cfg.layout : null;   // le spectateur garde sa disposition
+  cfg = s.config;
+  if(localLayout) cfg.layout = localLayout;
+  sync();
+  for(const [id, st] of Object.entries(s.status)){ const t = tiles.get(id); if(t) setStatus(t, st.state, st.message); }
+  return true;
+}
+
+const decoder = new TextDecoder();
+function connect(){
+  const ws = new WebSocket('ws://' + location.host + '/ws');
+  ws.binaryType = 'arraybuffer';
+  ws.onmessage = e => {
+    if(typeof e.data === 'string') return onEvent(JSON.parse(e.data));
+    const u = new Uint8Array(e.data), n = u[0];
+    const t = tiles.get(decoder.decode(u.subarray(1, 1 + n)));
+    if(!t || !t.canvas || t.busy) return;      // image précédente pas encore affichée : on saute
+    t.busy = true;
+    createImageBitmap(new Blob([u.subarray(1 + n)], { type: 'image/jpeg' })).then(bmp => {
+      if(t.canvas.width !== bmp.width || t.canvas.height !== bmp.height){ t.canvas.width = bmp.width; t.canvas.height = bmp.height; }
+      t.ctx.drawImage(bmp, 0, 0);
+      bmp.close();
+    }).catch(() => {}).finally(() => { t.busy = false; });
+  };
+  ws.onclose = () => setTimeout(async () => { await loadState(); connect(); }, 1000);
+}
+
+function onEvent(ev){
+  if(ev.type === 'config'){ if(ev.rev > rev && !pending) loadState(); return; }
+  const t = tiles.get(ev.id);
+  if(!t) return;
+  if(ev.type === 'status') setStatus(t, ev.state, ev.message);
+  else if(ev.type === 'level'){
+    t.el.classList.add('has-audio');
+    ev.peak.forEach((db, i) => { if(t.meter[i]) t.meter[i].style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%'; });
+    if(ev.peak.length === 1) t.meter[1].style.width = t.meter[0].style.width;
+  }
+}
+
+function setStatus(t, state, message){
+  t.el.dataset.state = state;
+  t.badge.textContent = state === 'error' ? 'RECONNEXION' : state === 'connecting' ? 'CONNEXION' : '';
+  t.err.textContent = message || '';
+  if(state !== 'live') t.meter.forEach(m => m.style.width = '0');
+}
+
+/* ---------- analyse de la saisie ---------- */
+
+function parseInput(input){
+  input = input.trim();
+  let m = input.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|live\/|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/);
+  if(m) return { kind: 'youtube', source: m[1] };
+  m = input.match(/vimeo\.com\/event\/(\d+)/);
+  if(m) return { kind: 'vimeo-event', source: m[1] };
+  m = input.match(/vimeo\.com\/(?:video\/|live\/)?(\d+)/);
+  if(m) return { kind: 'vimeo', source: m[1] };
+  m = input.match(/^ndi:(?:\/\/)?(.+)$/i);
+  if(m) return { kind: 'ndi', source: m[1].trim() };
+  if(/^(rtsps?|rtmps?|rtmpt?|srt|udp|rtp|https?|file|mms):\/\/\S+$/i.test(input)) return { kind: 'uri', source: input };
+  if(/^\d+$/.test(input)) return { kind: 'vimeo', source: input };
+  if(/^[a-zA-Z0-9_-]{11}$/.test(input)) return { kind: 'youtube', source: input };
+  return null;
+}
+
+function embedSrc(s){
+  if(s.kind === 'youtube')
+    return 'https://www.youtube.com/embed/' + encodeURIComponent(s.source) +
+      '?autoplay=1&mute=1&controls=1&rel=0&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+  if(s.kind === 'vimeo-event')
+    return 'https://vimeo.com/event/' + encodeURIComponent(s.source) + '/embed?autoplay=1&muted=1&dnt=1';
+  return 'https://player.vimeo.com/video/' + encodeURIComponent(s.source) + '?autoplay=1&muted=1&title=0&byline=0&portrait=0&dnt=1';
+}
+
+/* ---------- tuiles ---------- */
+
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if(cls) e.className = cls;
+  if(text !== undefined) e.textContent = text;
+  return e;
+}
+
+function makeTile(s){
+  const t = { spec: s, busy: false };
+  t.el = el('div', 'tile' + (isNative(s) ? ' native' : ''));
+
+  if(isNative(s)){
+    t.media = t.canvas = el('canvas');
+    t.canvas.width = 640; t.canvas.height = 360;
+    t.ctx = t.canvas.getContext('2d');
+    t.canvas.onclick = () => toggleAudio(s.id);
+    t.canvas.ondblclick = () => toggleFocus(s.id);
+    t.el.dataset.state = 'connecting';
+  } else {
+    t.media = el('iframe');
+    t.media.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+    t.media.referrerPolicy = 'strict-origin-when-cross-origin';
+    t.media.src = embedSrc(s);
+  }
+
+  const bar = el('div', 'bar');
+  bar.append(el('span', 'tally'));
+  t.name = el('span', 'name', s.label);
+  t.badge = el('span', 'badge', isNative(s) ? 'CONNEXION' : '');
+  const meter = el('span', 'meter');
+  t.meter = [0, 1].map(() => { const i = el('i'), b = el('b'); i.append(b); meter.append(i); return b; });
+  const acts = el('span', 'acts');
+  const btn = (label, title, fn, edit) => { const b = el('button', edit ? 'edit' : '', label); b.title = title; b.onclick = e => { e.stopPropagation(); fn(); }; b.ondblclick = e => e.stopPropagation(); acts.append(b); };
+  btn('✎', 'Renommer', () => rename(t), true);
+  btn('⤢', 'Agrandir / réduire', () => toggleFocus(s.id));
+  btn('↻', 'Relancer ce flux', () => reload(t), isNative(s));
+  btn('✕', 'Retirer', () => removeStream(s.id), true);
+  bar.append(t.name, t.badge, meter, el('span', 'spacer'), acts);
+  bar.onclick = () => { if(t.name.isContentEditable) return; toggleAudio(s.id); };
+  bar.ondblclick = () => { if(t.name.isContentEditable) return; toggleFocus(s.id); };
+
+  t.err = el('div', 'error-msg');
+  t.el.append(t.media, bar, t.err);
+  stage.append(t.el);
+  return t;
+}
+
+function rename(t){
+  const n = t.name;
+  n.contentEditable = 'true';
+  n.focus();
+  document.getSelection().selectAllChildren(n);
+  const done = commit => {
+    n.contentEditable = 'false';
+    n.onkeydown = n.onblur = null;
+    const v = n.textContent.trim();
+    if(commit && v){ t.spec.label = v; save(); }
+    n.textContent = t.spec.label;
+  };
+  n.onkeydown = e => { e.stopPropagation(); if(e.key === 'Enter'){ e.preventDefault(); done(true); } else if(e.key === 'Escape') done(false); };
+  n.onblur = () => done(true);
+}
+
+function reload(t){
+  if(isNative(t.spec)) api('POST', '/api/restart/' + encodeURIComponent(t.spec.id));
+  else {
+    t.media.src = embedSrc(t.spec);
+    if(active === t.spec.id) setAudio(null);   // l'iframe redémarre muette
+  }
+}
+
+/** Aligne le DOM sur la config sans recréer les tuiles existantes (les directs ne rechargent pas). */
+function sync(){
+  const ids = new Set(cfg.streams.map(s => s.id));
+  for(const [id, t] of tiles) if(!ids.has(id)){ t.el.remove(); tiles.delete(id); }
+  for(const s of cfg.streams){
+    const t = tiles.get(s.id);
+    if(!t) tiles.set(s.id, makeTile(s));
+    else { t.spec = s; if(!t.name.isContentEditable) t.name.textContent = s.label; }
+  }
+  if(active && !ids.has(active)) active = null;
+  if(focus && !ids.has(focus)) focus = null;
+  document.body.classList.toggle('is-empty', cfg.streams.length === 0);
+  $('empty').style.display = cfg.streams.length ? 'none' : 'flex';
+  $('layout-select').value = cfg.layout === 'focus' ? 'focus' : 'auto';
+  $('preview-select').value = String(cfg.preview);
+  layout();
+}
+
+/* ---------- disposition : toutes les tuiles tiennent dans la fenêtre ---------- */
+
+function fit(w, h){ return w / h > 16 / 9 ? { w: h * 16 / 9, h } : { w, h: w * 9 / 16 }; }
+
+function layout(){
+  const n = cfg.streams.length;
+  if(!n) return;
+  const W = stage.clientWidth - GAP * 2, H = stage.clientHeight - GAP * 2;
+  const place = (id, x, y, w, h) => {
+    const s = tiles.get(id).el.style;
+    s.left = Math.round(x + GAP) + 'px'; s.top = Math.round(y + GAP) + 'px';
+    s.width = Math.round(w) + 'px'; s.height = Math.round(h) + 'px';
+  };
+  const big = focus || (cfg.layout === 'focus' ? cfg.streams[0].id : null);
+
+  if(big && n > 1){
+    const others = cfg.streams.filter(s => s.id !== big);
+    const rows = Math.min(others.length, Math.max(4, Math.ceil(others.length / 2)));
+    const colsSide = Math.ceil(others.length / rows);
+    const cellH = Math.min((H - GAP * (rows - 1)) / rows, (W * 0.3 / colsSide) * 9 / 16);
+    const cellW = cellH * 16 / 9;
+    const sideW = colsSide * cellW + (colsSide - 1) * GAP;
+    const main = fit(W - sideW - GAP, H);
+    const x0 = (W - (main.w + GAP + sideW)) / 2;
+    place(big, x0, (H - main.h) / 2, main.w, main.h);
+    const usedH = rows * cellH + (rows - 1) * GAP;
+    others.forEach((s, i) => place(s.id, x0 + main.w + GAP + Math.floor(i / rows) * (cellW + GAP), (H - usedH) / 2 + (i % rows) * (cellH + GAP), cellW, cellH));
+    return;
+  }
+
+  let best = { w: 0 };
+  for(let cols = 1; cols <= n; cols++){
+    const rows = Math.ceil(n / cols);
+    const cell = fit((W - GAP * (cols - 1)) / cols, (H - GAP * (rows - 1)) / rows);
+    if(cell.w > best.w) best = { ...cell, cols, rows };
+  }
+  const gridW = best.cols * best.w + (best.cols - 1) * GAP, gridH = best.rows * best.h + (best.rows - 1) * GAP;
+  cfg.streams.forEach((s, i) => {
+    const r = Math.floor(i / best.cols), c = i % best.cols;
+    const inRow = r === best.rows - 1 ? n - r * best.cols : best.cols;        // dernière ligne centrée
+    const rowW = inRow * best.w + (inRow - 1) * GAP;
+    place(s.id, (W - gridW) / 2 + (gridW - rowW) / 2 + c * (best.w + GAP), (H - gridH) / 2 + r * (best.h + GAP), best.w, best.h);
+  });
+}
+
+window.addEventListener('resize', layout);
+
+function toggleFocus(id){
+  focus = focus === id ? null : id;
+  if(!focus && cfg.layout === 'focus'){ cfg.layout = 'auto'; $('layout-select').value = 'auto'; save(); }
+  layout();
+}
+
+/* ---------- son : un seul flux audible ---------- */
+
+function postToPlayer(t, muted){
+  const w = t.media.contentWindow;
+  if(!w) return;
+  if(t.spec.kind === 'youtube'){
+    w.postMessage(JSON.stringify({ event: 'command', func: muted ? 'mute' : 'unMute', args: [] }), '*');
+    if(!muted) w.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
+  } else {
+    w.postMessage(JSON.stringify({ method: 'setMuted', value: muted }), '*');
+    if(!muted) w.postMessage(JSON.stringify({ method: 'setVolume', value: 1 }), '*');
+  }
+}
+
+function setAudio(id){
+  if(viewer && id && isNative(tiles.get(id).spec)) return toast('Son des flux réseau : uniquement sur le poste principal');
+  active = id;
+  let nativeId = null;
+  for(const [tid, t] of tiles){
+    t.el.classList.toggle('on-air', tid === id);
+    if(isNative(t.spec)){ if(tid === id) nativeId = tid; }
+    else postToPlayer(t, tid !== id);
+  }
+  if(!viewer) api('POST', '/api/audio', { id: nativeId });
+}
+
+function toggleAudio(id){ setAudio(active === id ? null : id); }
+
+/* ---------- ajout / retrait ---------- */
+
+function newId(){ return (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).slice(0, 13); }
+
+function addStream(){
+  const parsed = parseInput($('url-input').value);
+  if(!parsed){
+    $('url-input').style.borderColor = 'var(--live)';
+    setTimeout(() => $('url-input').style.borderColor = '', 1200);
+    return;
+  }
+  if(cfg.streams.length >= MAX) return toast('Limite de ' + MAX + ' flux atteinte.');
+  const label = $('label-input').value.trim() || (parsed.kind === 'ndi' ? parsed.source : 'Flux ' + (cfg.streams.length + 1));
+  cfg.streams.push({ id: newId(), kind: parsed.kind, source: parsed.source, label, tcp: parsed.kind === 'uri' && $('tcp-input').checked });
+  $('url-input').value = $('label-input').value = '';
+  $('ndi-select').value = '';
+  sync(); save();
+}
+
+function removeStream(id){
+  cfg.streams = cfg.streams.filter(s => s.id !== id);
+  const wasActive = active === id;
+  sync(); save();
+  if(wasActive) setAudio(null);
+}
+
+$('add-btn').onclick = addStream;
+for(const id of ['url-input', 'label-input']) $(id).addEventListener('keydown', e => { if(e.key === 'Enter') addStream(); });
+$('clear-btn').onclick = () => { cfg.streams = []; sync(); save(); setAudio(null); };
+$('layout-select').onchange = e => { cfg.layout = e.target.value; focus = null; layout(); save(); };
+$('preview-select').onchange = e => { cfg.preview = parseInt(e.target.value, 10); save(); };
+$('mute-all-btn').onclick = () => setAudio(null);
+$('ndi-select').onchange = e => { if(e.target.value) $('url-input').value = 'ndi:' + e.target.value; };
+
+async function refreshNdi(){
+  const r = await api('GET', '/api/ndi');
+  const sel = $('ndi-select');
+  if(!r) return;
+  sel.replaceChildren(new Option(!r.available ? 'NDI indisponible (plugin absent)' : r.sources.length ? 'Sources NDI détectées…' : 'Aucune source NDI détectée', ''));
+  r.sources.forEach(n => sel.add(new Option(n, n)));
+  sel.disabled = !r.available;
+}
+
+/* ---------- import / export ---------- */
+
+function normalize(raw){
+  if(!raw || !Array.isArray(raw.streams)) return null;
+  const streams = raw.streams.slice(0, MAX).map((s, i) => {
+    // Ancien format de la page HTML : { platform, streamId | vimeoId, label }
+    const kind = s.kind || s.platform || 'vimeo';
+    const source = String(s.source ?? s.streamId ?? s.vimeoId ?? '');
+    return { id: newId() + i, kind, source, label: String(s.label || 'Flux ' + (i + 1)), tcp: !!s.tcp };
+  }).filter(s => s.source && ['youtube', 'vimeo', 'vimeo-event', 'uri', 'ndi'].includes(s.kind));
+  return { layout: raw.layout === 'focus' ? 'focus' : 'auto', preview: [360, 540, 720].includes(raw.preview) ? raw.preview : 360, streams };
+}
+
+function parseConfigText(text){
+  text = text.trim();
+  const m = text.match(/#c=([^\s]+)/);
+  try{
+    if(m) return normalize(JSON.parse(decodeURIComponent(atob(m[1]))));
+    return normalize(JSON.parse(text));
+  } catch(e){ return null; }
+}
+
+$('config-btn').onclick = () => {
+  const box = $('config-box');
+  const show = box.style.display !== 'flex';
+  box.style.display = show ? 'flex' : 'none';
+  if(show) $('config-text').value = JSON.stringify({ layout: cfg.layout, preview: cfg.preview, streams: cfg.streams.map(({ kind, source, label, tcp }) => ({ kind, source, label, tcp })) }, null, 2);
+};
+$('config-copy').onclick = () => {
+  const ta = $('config-text');
+  (navigator.clipboard ? navigator.clipboard.writeText(ta.value) : Promise.reject()).then(() => toast('Config copiée'))
+    .catch(() => { ta.select(); toast('Sélectionnée : copie avec Ctrl/Cmd+C'); });
+};
+$('config-apply').onclick = () => {
+  const next = parseConfigText($('config-text').value);
+  if(!next) return toast('Config invalide');
+  cfg = next; focus = null;
+  sync(); save(); setAudio(null);
+  toast(cfg.streams.length + ' flux importés');
+};
+
+/* ---------- partage sur le réseau local ---------- */
+
+function showShare(r){
+  if(!r) return;
+  $('share-btn').textContent = r.enabled ? 'Arrêter le partage réseau' : 'Partager sur le réseau local';
+  $('share-box').style.display = r.enabled ? 'flex' : 'none';
+  $('share-url').value = r.url || '';
+}
+$('share-btn').onclick = async () => {
+  const cur = await api('GET', '/api/share');
+  if(cur) showShare(await api('POST', '/api/share', { enabled: !cur.enabled }));
+};
+$('share-copy').onclick = () => {
+  const i = $('share-url');
+  (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Lien copié'))
+    .catch(() => { i.select(); toast('Sélectionné : copie avec Ctrl/Cmd+C'); });
+};
+
+/* ---------- menu, plein écran, clavier ---------- */
+
+function toast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.style.display = 'none', 2600);
+}
+
+function openMenuData(){ if(viewer) return; refreshNdi(); api('GET', '/api/share').then(showShare); }
+$('menu-toggle').onclick = () => { if(document.body.classList.toggle('menu-open')) openMenuData(); };
+document.addEventListener('click', e => {
+  if(document.body.classList.contains('menu-open') && !e.target.closest('header') && !e.target.closest('#menu-toggle'))
+    document.body.classList.remove('menu-open');
+});
+
+async function toggleFullscreen(){
+  const tauri = window.__TAURI__ && window.__TAURI__.window;
+  try{
+    if(tauri){
+      const win = tauri.getCurrentWindow();
+      await win.setFullscreen(!(await win.isFullscreen()));
+    } else if(!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    else await document.exitFullscreen();
+    document.body.classList.remove('menu-open');
+  } catch(e){ toast('Plein écran refusé'); }
+}
+$('fullscreen-btn').onclick = toggleFullscreen;
+
+document.addEventListener('keydown', e => {
+  const a = document.activeElement;
+  if(a && (['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName) || a.isContentEditable)) return;
+  if(e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if(k === 'm'){ setAudio(null); toast('Son coupé sur tous les flux'); }
+  else if(k === 'f') toggleFullscreen();
+  else if(k === 'escape'){ if(document.body.classList.contains('menu-open')) document.body.classList.remove('menu-open'); else if(focus){ focus = null; layout(); } }
+  else if(/^[1-9]$/.test(k) && cfg.streams[+k - 1]) toggleAudio(cfg.streams[+k - 1].id);
+});
+
+/* ---------- démarrage ---------- */
+
+(async () => {
+  if(!await loadState()) sync();
+  if(!viewer) api('POST', '/api/audio', { id: null });   // au chargement, tout est muet, comme les iframes
+  connect();
+  if(!cfg.streams.length && !viewer){ document.body.classList.add('menu-open'); openMenuData(); }
+})();
+</script>
+</body>
+</html>

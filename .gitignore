@@ -1,0 +1,5 @@
+target/
+app/gen/
+.DS_Store
+*.key
+*.key.pub
