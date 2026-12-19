@@ -78,7 +78,9 @@ jobs:
           (cd "$dir" && npm pack "@grandi/$pkg@2.0.2" >/dev/null && tar xzf grandi-*.tgz)
           cp "$dir/package/$lib" app/ndi/
           cp "$dir/package/libndi_licenses.txt" app/ndi/
-          cp "$dir/package/LICENSE.pdf" app/ndi/NDI_SDK_LICENSE.pdf
+          for f in LICENSE.pdf LICENSE; do
+            [ -f "$dir/package/$f" ] && cp "$dir/package/$f" "app/ndi/NDI_SDK_$f"
+          done          
           ls -la app/ndi
 
       - name: Outil de bundle Tauri
