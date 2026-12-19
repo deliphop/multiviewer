@@ -17,7 +17,7 @@ runs:
           gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
           gstreamer1.0-plugins-ugly gstreamer1.0-libav \
           libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev \
-          build-essential pkg-config patchelf file xdg-utils
+          build-essential pkg-config patchelf file xdg-utils libunwind-dev
 
     - name: macOS
       if: runner.os == 'macOS'
