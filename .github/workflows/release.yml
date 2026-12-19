@@ -63,6 +63,24 @@ jobs:
         env:
           MULTIVIEW_NO_AUDIO: "1"
 
+      # Bibliothèque NDI® intégrée à l'application (même exemplaire que le module npm grandi),
+      # avec ses licences. Voir app/ndi/README.txt et les conditions de la licence du SDK NDI.
+      - name: Bibliothèque NDI
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   pkg=darwin-arm64; lib=libndi.dylib ;;
+            Windows) pkg=win32-x64;    lib=Processing.NDI.Lib.x64.dll ;;
+            Linux)   pkg=linux-x64;    lib=libndi.so.6 ;;
+          esac
+          dir="$RUNNER_TEMP/ndi"
+          mkdir -p "$dir"
+          (cd "$dir" && npm pack "@grandi/$pkg@2.0.2" >/dev/null && tar xzf grandi-*.tgz)
+          cp "$dir/package/$lib" app/ndi/
+          cp "$dir/package/libndi_licenses.txt" app/ndi/
+          cp "$dir/package/LICENSE.pdf" app/ndi/NDI_SDK_LICENSE.pdf
+          ls -la app/ndi
+
       - name: Outil de bundle Tauri
         run: cargo install tauri-cli --version "^2" --locked
 

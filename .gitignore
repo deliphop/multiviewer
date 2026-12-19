@@ -3,3 +3,7 @@ app/gen/
 .DS_Store
 *.key
 *.key.pub
+
+# Bibliothèque NDI déposée par le workflow Release (voir app/ndi/README.txt)
+app/ndi/*
+!app/ndi/README.txt

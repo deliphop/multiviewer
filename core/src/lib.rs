@@ -72,9 +72,11 @@ fn locate_ndi_runtime() {
 fn ndi_candidates() -> Vec<(std::path::PathBuf, &'static str)> {
     use std::path::PathBuf;
     let mut dirs: Vec<(PathBuf, &'static str)> = vec![];
-    // Bibliothèque livrée à côté de l'exécutable (ex. Multiview.app/Contents/Resources/ndi).
+    // Bibliothèque intégrée à l'application par l'installeur.
     if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)) {
-        for sub in ["ndi", "../Resources/ndi", "../lib/multiview/ndi"] {
+        // Windows : à côté de l'exécutable ; macOS : Multiview.app/Contents/Resources ;
+        // Linux (.deb, AppImage) : /usr/lib/Multiview.
+        for sub in ["ndi", "../Resources/ndi", "../lib/Multiview/ndi"] {
             dirs.push((exe_dir.join(sub), NDI_LIBRARY));
         }
     }

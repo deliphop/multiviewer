@@ -91,7 +91,7 @@ struct Inner {
     solo: Mutex<Option<String>>,
     events: broadcast::Sender<Event>,
     generation: AtomicU64,
-    ndi_monitor: Option<gst::DeviceMonitor>,
+    ndi_monitor: Option<gst::DeviceProvider>,
     /// Pourquoi la recherche de sources NDI ne fonctionne pas (`None` : elle fonctionne).
     ndi_error: Option<String>,
 }
@@ -105,17 +105,16 @@ impl Engine {
     /// `gst::init()` doit avoir été appelé.
     pub fn new() -> Self {
         let (events, _) = broadcast::channel(1024);
-        // Découverte NDI : le plugin GStreamer doit être installé, et il doit trouver la
-        // bibliothèque NDI (libndi), faute de quoi la recherche ne peut pas démarrer.
-        let (ndi_monitor, ndi_error) = if gst::ElementFactory::find("ndisrc").is_none() {
-            (None, Some("plugin GStreamer NDI absent".to_string()))
-        } else {
-            let m = gst::DeviceMonitor::new();
-            m.add_filter(Some("Source/Network"), None);
-            match m.start() {
-                Ok(()) => (Some(m), None),
+        // Découverte NDI : on interroge directement le module NDI de GStreamer, qui refuse de
+        // démarrer s'il ne trouve pas la bibliothèque NDI (libndi). Passer par un DeviceMonitor
+        // général ne suffit pas : selon l'installation de GStreamer, d'autres modules peuvent le
+        // faire démarrer quand même, et l'absence de la bibliothèque passerait inaperçue.
+        let (ndi_monitor, ndi_error) = match gst::DeviceProviderFactory::find("ndideviceprovider").and_then(|f| f.get()) {
+            None => (None, Some("plugin GStreamer NDI absent".to_string())),
+            Some(provider) => match provider.start() {
+                Ok(()) => (Some(provider), None),
                 Err(_) => (None, Some("bibliothèque NDI introuvable".to_string())),
-            }
+            },
         };
         Self {
             inner: Arc::new(Inner {

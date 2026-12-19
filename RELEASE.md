@@ -163,7 +163,7 @@ utilisation.
 | Fichier | Déclencheur | Étapes |
 |---|---|---|
 | `.github/workflows/ci.yml` | Push sur `main`, pull request | Format (Linux), Clippy sans avertissement, tests, sur Ubuntu 24.04, macOS et Windows (Windows non bloquant) |
-| `.github/workflows/release.yml` | Tag `v*`, ou bouton « Run workflow » | Contrôles, dépendances, tests, installeurs signés, brouillon de release |
+| `.github/workflows/release.yml` | Tag `v*`, ou bouton « Run workflow » | Contrôles, dépendances, tests, bibliothèque NDI, installeurs signés, brouillon de release |
 | `.github/actions/deps/action.yml` | Utilisé par les deux | Installe GStreamer selon le système et calcule la clé du cache de compilation |
 
 Contrôles faits au début du workflow Release, qui l'arrêtent avec un message explicite :
@@ -171,6 +171,14 @@ Contrôles faits au début du workflow Release, qui l'arrêtent avec un message 
 - le tag correspond à la version de `app/tauri.conf.json` ;
 - le secret `TAURI_SIGNING_PRIVATE_KEY` existe ;
 - `app/tauri.conf.json` ne contient plus les valeurs d'exemple.
+
+**Bibliothèque NDI** : avant de construire, le workflow dépose dans `app/ndi/` la
+bibliothèque d'exécution NDI du système visé, prise dans le paquet npm `@grandi/<système>`
+(version figée), avec ses licences. `tauri.conf.json` l'intègre à l'application
+(`"resources": { "ndi/*": "ndi/" }`). Ces fichiers ne sont pas versionnés ; seul
+`app/ndi/README.txt` l'est, pour que le dossier existe. Les conditions de la licence du SDK
+NDI s'appliquent : mention « NDI® est une marque déposée de Vizrt NDI AB » et lien vers
+ndi.video près du choix NDI et dans la documentation, licences livrées avec la bibliothèque.
 
 Le workflow Release tourne sur **Ubuntu 22.04** (et non 24.04) pour que les installeurs Linux
 fonctionnent aussi sur des systèmes plus anciens.

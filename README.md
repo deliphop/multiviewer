@@ -175,26 +175,28 @@ good, bad, ugly et libav), puis utiliser l'AppImage.
 
 ### NDI (facultatif, tous systèmes)
 
-Les flux NDI demandent deux éléments en plus de GStreamer :
+La **bibliothèque NDI® est intégrée aux installeurs** : rien à installer de ce côté.
 
-- le **plugin GStreamer `ndi`** (gst-plugins-rs) : déjà inclus dans le GStreamer de Homebrew
-  (vérification : `gst-inspect-1.0 ndisrc`) ;
-- la **bibliothèque NDI** (`libndi`), fournie par le **NDI SDK** ou le **runtime NDI**, à
-  télécharger sur [ndi.video](https://ndi.video). Les applications comme NDI Video Monitor
-  embarquent leur propre exemplaire, que Multiview ne peut pas utiliser.
+Il faut seulement le **plugin GStreamer `ndi`** (gst-plugins-rs). Vérification :
+`gst-inspect-1.0 ndisrc` doit afficher la description de l'élément.
 
-Multiview cherche la bibliothèque NDI, dans cet ordre :
+- **macOS** : inclus dans le GStreamer de Homebrew.
+- **Windows** : normalement inclus dans l'installeur officiel de GStreamer (non vérifié).
+- **Linux** : absent des paquets Debian et Ubuntu ; il faut le compiler depuis gst-plugins-rs.
 
-1. le dossier indiqué par la variable `NDI_RUNTIME_DIR_V6` (ou `NDI_RUNTIME_DIR_V5`) ;
-2. un dossier `ndi` à côté de l'application ;
-3. macOS : `/Library/NDI SDK for Apple/lib/macOS`, puis `/usr/local/lib` ;
-   Windows : le dossier du runtime NDI 6 (l'installeur du runtime renseigne aussi la variable) ;
-   Linux : les dossiers standard des bibliothèques (`/usr/lib`, `/usr/local/lib`).
+Si le menu affiche « NDI® indisponible : plugin GStreamer NDI absent », c'est ce plugin qui manque.
 
-Si elle manque, le menu affiche « NDI® indisponible : bibliothèque NDI introuvable ». Après
-l'avoir installée, **relancer Multiview** : la recherche de sources démarre au lancement.
+Pour un lancement depuis les sources (`cargo run`), la bibliothèque n'est pas intégrée.
+Multiview la cherche alors, dans cet ordre : le dossier indiqué par `NDI_RUNTIME_DIR_V6`
+(ou `_V5`), un dossier `ndi` à côté de l'exécutable, puis le NDI SDK
+(`/Library/NDI SDK for Apple/lib/macOS` sur macOS, runtime NDI 6 sous Windows) et les dossiers
+standard du système.
 
-Sur macOS, accepter aussi l'accès au **réseau local** : la découverte des sources NDI en dépend.
+Sur macOS, accepter l'accès au **réseau local** s'il est demandé.
+
+La bibliothèque NDI est distribuée selon la licence du SDK NDI ; ses licences sont livrées
+avec l'application (dossier `ndi`). NDI® est une marque déposée de Vizrt NDI AB
+([ndi.video](https://ndi.video)).
 
 ### Vérifier l'installation
 
