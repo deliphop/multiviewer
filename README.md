@@ -367,15 +367,15 @@ Dans le dossier de configuration de l'utilisateur, sous `multiview/` :
 
 | Vérifié | Non vérifié |
 |---|---|
-| RTSP (TCP), SRT, HLS, RTMP, fichiers, reconnexion automatique | NDI sur macOS et Windows |
-| NDI sous Linux : 5 sources de test (dont une avec son), découverte, affichage, vumètre | NDI avec du matériel de régie réel |
-| Vumètres, grille, ajout/retrait sans rechargement | |
-| Partage réseau : code d'accès, lecture seule, synchronisation, arrêt | Sortie son réelle sur une carte son |
-| Compilation et tuiles YouTube sur macOS (M4 Pro) | Vimeo |
-| CI sur Linux, macOS et Windows | Fonctionnement réel sous Windows |
-| Release : installeurs signés macOS et Windows | Mise à jour automatique de bout en bout |
-| Installeurs signés Linux (en local) | Release Linux sur GitHub |
-| Scripts `init-updater.sh` et `release.sh` | Charge avec 16 flux natifs |
+| macOS : installeur 0.1.3 qui s'ouvre sans manipulation de signature | NDI sous Windows |
+| macOS : NDI avec 4 sources réelles (Didascalia), bibliothèque NDI intégrée | NDI avec du matériel de régie réel |
+| macOS : RTSP depuis un serveur MediaMTX (caméra DJI), tuiles YouTube | Sortie son réelle sur une carte son |
+| RTSP (TCP), SRT, HLS, RTMP, fichiers, reconnexion automatique (Linux) | Vimeo |
+| NDI sous Linux : 5 sources de test (dont une avec son), découverte, affichage, vumètre | Fonctionnement réel sous Windows |
+| Vumètres, grille, ajout/retrait sans rechargement | Mise à jour automatique de bout en bout |
+| Partage réseau : code d'accès, lecture seule, synchronisation, arrêt | Release Linux sur GitHub |
+| CI sur Linux, macOS et Windows ; release signée macOS et Windows | Charge avec 16 flux natifs |
+| Scripts `init-updater.sh` et `release.sh` | |
 
 ## Feuille de route
 
