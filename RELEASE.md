@@ -96,14 +96,20 @@ git push
 
 ### 1. Préparer
 
-- Tout est committé (`git status` ne montre rien).
+- Les modifications sont **enregistrées sur le disque** et committées : `git status --short`
+  ne montre rien. Un fichier modifié dans un éditeur mais pas enregistré ne part pas.
+- La copie locale est à jour : si un fichier a été modifié sur le site de GitHub, faire
+  **Pull origin** dans GitHub Desktop avant toute autre chose.
 - La CI est verte sur `main`.
 - Le numéro suit la version publiée précédente (`0.1.0` → `0.1.1` pour un correctif,
   `0.2.0` pour une nouveauté).
 
 ### 2. Lancer
 
+Toujours depuis le dossier du projet :
+
 ```sh
+cd ~/Project/multiview/multiviewer
 scripts/release.sh 0.2.0
 ```
 
@@ -113,8 +119,9 @@ Le script met `0.2.0` dans `app/tauri.conf.json`, `app/Cargo.toml`, `core/Cargo.
 Si le push échoue (authentification gérée par GitHub Desktop, par exemple), le commit et le
 tag sont déjà créés en local : les pousser depuis GitHub Desktop, **tag compris**.
 
-Ne jamais créer le tag à la main avec un numéro différent de celui de
-`app/tauri.conf.json` : le workflow s'arrêterait aussitôt.
+**Ne jamais créer de tag à la main**, ni dans GitHub Desktop ni dans le terminal : seul le
+script garantit que le tag (`v0.2.0`, sans point après le « v ») et le numéro de version
+dans les fichiers correspondent. Sinon le workflow s'arrête aussitôt (voir Dépannage).
 
 ### 3. Suivre le workflow
 
@@ -138,8 +145,16 @@ Onglet **Releases** : le brouillon « Multiview v0.2.0 » doit contenir :
 
 ### 5. Tester avant de publier
 
-Télécharger l'installeur de son système depuis le brouillon, l'installer et vérifier que
-l'application démarre et affiche un flux.
+Télécharger l'installeur de son système depuis le brouillon et vérifier, **sans aucune
+manipulation** (pas de `codesign` sur macOS) :
+
+- l'application démarre ;
+- un flux s'affiche (YouTube, RTSP…) ;
+- le menu NDI liste les sources du réseau, et non « bibliothèque NDI introuvable ».
+
+Sur macOS, lancer l'application **directement depuis la fenêtre du `.dmg`**, sans la copier
+dans Applications : la version précédente reste installée, ce qui permet ensuite de tester
+la mise à jour.
 
 ### 6. Publier
 
@@ -196,6 +211,24 @@ fonctionnent aussi sur des systèmes plus anciens.
 | Windows : erreur 404 pendant l'installation de GStreamer | Le paquet Chocolatey pointe vers un fichier qui n'existe plus | `action.yml` utilise l'installeur officiel ; mettre à jour la version figée si elle disparaît |
 | Une relance reproduit une erreur déjà corrigée | « Re-run » ou un lancement depuis un tag rejoue le commit du tag, avec ses anciens workflows | Publier une nouvelle version, ou lancer depuis `main` |
 | Les postes ne proposent pas la mise à jour | Release encore en brouillon, dépôt privé, ou `latest.json` absent | Publier la release, rendre les releases publiques, vérifier les fichiers |
+| Tag mal formé (`v.0.1.2`, `V0.1.2`…) ou créé sur le mauvais commit | Tag créé à la main | Supprimer le tag (voir plus bas), puis `scripts/release.sh` |
+| macOS : l'application se ferme au lancement, rapport « Library missing… different Team IDs » | `"hardenedRuntime": false` absent du bloc `"macOS"` de `app/tauri.conf.json` : macOS refuse alors de charger GStreamer | Ajouter la ligne, publier une nouvelle version. Dépannage d'une version déjà installée : `codesign --force --deep --sign - /Applications/Multiview.app` |
+| Version installée : menu « NDI® indisponible : bibliothèque NDI introuvable » | `"resources": { "ndi/*": "ndi/" }` absent de `app/tauri.conf.json` : la bibliothèque n'est pas intégrée | Ajouter la ligne, publier une nouvelle version. Vérification : `ls /Applications/Multiview.app/Contents/Resources/ndi/` |
+| Linux : `cp: cannot stat …/LICENSE.pdf` à l'étape « Bibliothèque NDI » | Le paquet `grandi` Linux nomme sa licence `LICENSE` | L'étape copie `LICENSE.pdf` ou `LICENSE`, selon le cas |
+| GitHub Desktop affiche « Stashed changes » | Un fichier a été modifié à la fois sur GitHub et en local | Vérifier d'être sur `main`, puis **Restore** (jamais **Discard**, qui supprime les modifications) |
+| Des fichiers ont disparu après une copie dans le Finder | « Remplacer » dans le Finder remplace le dossier entier au lieu de fusionner | Restaurer les fichiers supprimés : `git ls-files --deleted -z \| xargs -0 git checkout --`. Pour copier un dossier, utiliser `cp -R source/. destination/` |
+
+### Supprimer un tag raté
+
+Tant qu'aucune release n'a été publiée avec, un tag se supprime sans risque, en local et sur
+GitHub (remplacer `v0.1.2` par le tag concerné) :
+
+```sh
+git tag -d v0.1.2
+git push origin :refs/tags/v0.1.2
+```
+
+Un brouillon de release créé par une exécution ratée se supprime dans l'onglet Releases.
 
 Pour relancer une version sans changer de numéro : Actions > Release > **Run workflow**
 depuis `main`. Le workflow construit la version inscrite dans `app/tauri.conf.json` et
